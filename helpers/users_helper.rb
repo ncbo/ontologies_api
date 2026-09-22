@@ -6,6 +6,12 @@ module Sinatra
       USER_SEARCH_FIELDS = %i[username email firstName lastName].freeze
       DEFAULT_USER_SEARCH_FIELDS = %i[username].freeze
       ALL_USER_SEARCH_FIELDS = 'all'.freeze
+      # Regex-searching anything but `username` is account enumeration by
+      # personal data: a search for an email domain fragment returns every user
+      # at an institution. Self-registration is open, so holding a valid API Key
+      # is not a privilege signal - these fields are administrator-only.
+      # See ncbo/bioportal-project#337.
+      ADMIN_ONLY_USER_SEARCH_FIELDS = (USER_SEARCH_FIELDS - DEFAULT_USER_SEARCH_FIELDS).freeze
 
       def get_users
         attributes, page, size, order_by, _ = settings_params(LinkedData::Models::User)
@@ -35,12 +41,20 @@ module Sinatra
         return DEFAULT_USER_SEARCH_FIELDS if fields.empty?
 
         validate_all_user_search_fields!(fields)
-        return USER_SEARCH_FIELDS if fields == [ALL_USER_SEARCH_FIELDS]
+        return authorize_user_search_fields!(USER_SEARCH_FIELDS) if fields == [ALL_USER_SEARCH_FIELDS]
 
         fields = fields.map(&:to_sym)
         validate_known_user_search_fields!(fields)
 
-        fields
+        authorize_user_search_fields!(fields)
+      end
+
+      def authorize_user_search_fields!(fields)
+        restricted = fields & ADMIN_ONLY_USER_SEARCH_FIELDS
+        return fields if restricted.empty? || current_user.admin?
+
+        error 403, "Searching users by #{restricted.join(', ')} is restricted to administrators. " \
+                   "Allowed fields: #{DEFAULT_USER_SEARCH_FIELDS.join(', ')}"
       end
 
       def requested_user_search_fields
