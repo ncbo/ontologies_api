@@ -88,45 +88,92 @@ class TestUsersController < TestCase
     assert_equal 0, users_page['pageCount']
   end
 
+  # Searching anything but `username` is administrator-only, so these now run
+  # with an admin key. See ncbo/bioportal-project#337.
   def test_search_users_by_email
-    users_page = search_users('mailmarker', search_fields: 'all')
-    usernames = users_page['collection'].map { |user| user['username'] }
+    as_admin do |apikey|
+      users_page = search_users('mailmarker', search_fields: 'all', apikey: apikey)
+      usernames = users_page['collection'].map { |user| user['username'] }
 
-    assert_equal ['email_account'], usernames
-    assert_equal 1, users_page['totalCount']
-    assert_equal 1, users_page['pageCount']
+      assert_equal ['email_account'], usernames
+      assert_equal 1, users_page['totalCount']
+      assert_equal 1, users_page['pageCount']
+    end
   end
 
   def test_search_users_by_first_name
-    users_page = search_users('given_marker', search_fields: 'all')
-    usernames = users_page['collection'].map { |user| user['username'] }
+    as_admin do |apikey|
+      users_page = search_users('given_marker', search_fields: 'all', apikey: apikey)
+      usernames = users_page['collection'].map { |user| user['username'] }
 
-    assert_equal ['first_name_account'], usernames
-    assert_equal 1, users_page['totalCount']
-    assert_equal 1, users_page['pageCount']
+      assert_equal ['first_name_account'], usernames
+      assert_equal 1, users_page['totalCount']
+      assert_equal 1, users_page['pageCount']
+    end
   end
 
   def test_search_users_by_last_name
-    users_page = search_users('family_marker', search_fields: 'all')
-    usernames = users_page['collection'].map { |user| user['username'] }
+    as_admin do |apikey|
+      users_page = search_users('family_marker', search_fields: 'all', apikey: apikey)
+      usernames = users_page['collection'].map { |user| user['username'] }
 
-    assert_equal ['last_name_account'], usernames
-    assert_equal 1, users_page['totalCount']
-    assert_equal 1, users_page['pageCount']
+      assert_equal ['last_name_account'], usernames
+      assert_equal 1, users_page['totalCount']
+      assert_equal 1, users_page['pageCount']
+    end
   end
 
   def test_search_users_no_match
-    users_page = search_users('not_a_search_match', search_fields: 'all')
+    as_admin do |apikey|
+      users_page = search_users('not_a_search_match', search_fields: 'all', apikey: apikey)
 
-    assert_equal [], users_page['collection']
-    assert_equal 0, users_page['totalCount']
-    assert_equal 0, users_page['pageCount']
+      assert_equal [], users_page['collection']
+      assert_equal 0, users_page['totalCount']
+      assert_equal 0, users_page['pageCount']
+    end
   end
 
   def test_search_users_rejects_all_with_other_fields
-    get '/users', search: 'mailmarker', search_fields: 'all,email'
+    as_admin do |apikey|
+      get '/users', search: 'mailmarker', search_fields: 'all,email', apikey: apikey
 
-    assert_equal 400, last_response.status
+      assert_equal 400, last_response.status
+    end
+  end
+
+  # A non-admin must not be able to regex-search personal fields: a search on an
+  # email domain fragment would return every user at an institution.
+  def test_search_users_by_email_forbidden_for_non_admin
+    with_settings(enable_security: true) do
+      get '/users', search: 'mailmarker', search_fields: 'email', apikey: @@users.first.apikey
+
+      assert_equal 403, last_response.status
+      assert_includes last_response.body, 'restricted to administrators'
+    end
+  end
+
+  def test_search_users_all_fields_forbidden_for_non_admin
+    with_settings(enable_security: true) do
+      get '/users', search: 'mailmarker', search_fields: 'all', apikey: @@users.first.apikey
+
+      assert_equal 403, last_response.status
+    end
+  end
+
+  def test_search_users_personal_fields_forbidden_for_anonymous
+    get '/users', search: 'mailmarker', search_fields: 'firstName,lastName'
+
+    assert_equal 403, last_response.status
+  end
+
+  # The default (`username`-only) search stays open to every caller.
+  def test_search_users_by_username_allowed_for_non_admin
+    with_settings(enable_security: true) do
+      users_page = search_users('username_marker', apikey: @@users.first.apikey)
+
+      assert_equal ['username_marker_account'],
+                   users_page['collection'].map { |user| user['username'] }
+    end
   end
 
   def test_single_user
@@ -156,8 +203,12 @@ class TestUsersController < TestCase
 
     get "/users/#{@@username}"
     assert last_response.ok?
-    assert MultiJson.load(last_response.body)["username"].eql?(@@username)
-    assert_equal "test_user@example.org", MultiJson.load(last_response.body)["email"]
+    created_user = MultiJson.load(last_response.body)
+    assert created_user["username"].eql?(@@username)
+    # `email` is only serialized for an administrator or the record's owner, and
+    # this read is anonymous. See ncbo/bioportal-project#337 and
+    # test_users_email_privacy_controller.rb.
+    refute_includes created_user, "email"
   end
 
   def test_reset_password
@@ -318,13 +369,26 @@ class TestUsersController < TestCase
     LinkedData::Models::User.find(@@username).first&.delete
   end
 
-  def search_users(term, search_fields: nil)
+  def search_users(term, search_fields: nil, apikey: nil)
     query_params = { search: term, pagesize: 100 }
     query_params[:search_fields] = search_fields if search_fields
+    query_params[:apikey] = apikey if apikey
 
     get '/users', query_params
     assert last_response.ok?
     MultiJson.load(last_response.body)
+  end
+
+  ##
+  # Promote a throwaway user to administrator, yield its API Key, then demote it.
+  # The demotion has to happen with security back at its baseline (off), so the
+  # role change is not itself blocked by access control.
+  def as_admin
+    user = @@users.last
+    self.class.make_admin(user)
+    yield user.apikey
+  ensure
+    self.class.reset_to_not_admin(user)
   end
 
   def _create_admin_user(apikey: nil)
