@@ -42,62 +42,95 @@ on:
         default: staging
 
 jobs:
+  # Decide which commit to deploy and where. Everything after this deploys that
+  # one commit, so the code, the capistrano config (config/deploy.rb, Capfile,
+  # .ruby-version) and the deployment records all match.
+  resolve:
+    runs-on: ubuntu-latest
+    # Auto-deploy only after "Docker Unit Tests" passed on a push to this repo's
+    # develop. The tests also run for pull requests, and a fork's PR from a branch
+    # named develop would otherwise match and get its code deployed.
+    if: >
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch')
+    outputs:
+      branch: ${{ steps.resolve.outputs.branch }}
+      target: ${{ steps.resolve.outputs.target }}
+      deploy_sha: ${{ steps.resolve.outputs.deploy_sha }}
+      deploy: ${{ steps.resolve.outputs.deploy }}
+    steps:
+    - name: Resolve the commit and environment to deploy
+      id: resolve
+      env:
+        INPUT_BRANCH: ${{ inputs.branch }}
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: |
+        DEPLOY=true
+        if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ]; then
+          # Auto: deploy the commit the tests passed on to staging.
+          BRANCH=develop
+          TARGET=staging
+          DEPLOY_SHA=${TESTED_SHA}
+          # Test runs can finish out of order. If develop has moved on, skip this
+          # one so an older commit doesn't replace a newer deploy; the newer
+          # commit deploys once its own tests pass.
+          TIP=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/develop | cut -f1)
+          if [ -n "${TIP}" ] && [ "${TIP}" != "${DEPLOY_SHA}" ]; then
+            echo "::notice::develop is now at ${TIP}; skipping deploy of ${DEPLOY_SHA}"
+            DEPLOY=false
+          fi
+        else
+          # Manual: use inputs, with defaulting via parameter expansion
+          BRANCH=${INPUT_BRANCH:-develop}
+          TARGET=${INPUT_ENVIRONMENT:-staging}
+          if [[ "${BRANCH}" =~ ^[0-9a-f]{40}$ ]]; then
+            DEPLOY_SHA=${BRANCH}
+          else
+            # For an annotated tag, prefer the peeled ^{} entry: the commit, not the tag object.
+            DEPLOY_SHA=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" \
+                "refs/heads/${BRANCH}" "refs/tags/${BRANCH}" "refs/tags/${BRANCH}^{}" |
+              awk -v b="${BRANCH}" '
+                $2 == "refs/heads/" b      { head = $1 }
+                $2 == "refs/tags/" b "^{}" { peeled = $1 }
+                $2 == "refs/tags/" b       { tag = $1 }
+                END { print (head ? head : (peeled ? peeled : tag)) }')
+          fi
+          if [ -z "${DEPLOY_SHA}" ]; then
+            echo "::error::Could not resolve '${BRANCH}' to a commit. Use a branch, a tag, or a full 40-character commit SHA."
+            exit 1
+          fi
+        fi
+        {
+          echo "branch=${BRANCH}"
+          echo "target=${TARGET}"
+          echo "deploy_sha=${DEPLOY_SHA}"
+          echo "deploy=${DEPLOY}"
+        } >> "$GITHUB_OUTPUT"
+
   deploy:
+    needs: resolve
+    if: needs.resolve.outputs.deploy == 'true'
     concurrency:
       group: deploy
     runs-on: ubuntu-latest
-    # run deployment only if "Docker Unit Tests" workflow completes sucessefully
-    # or when manually triggered
-    if: >
-      (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.conclusion == 'success') ||
-      (github.event_name == 'workflow_dispatch')
     env:
       BUNDLE_WITHOUT: default:test:development #install gems required primarily for the deployment in order to speed this workflow
       PRIVATE_CONFIG_REPO: ${{ format('git@github.com:{0}.git', secrets.CONFIG_REPO) }}
+      BRANCH: ${{ needs.resolve.outputs.branch }}
+      TARGET: ${{ needs.resolve.outputs.target }}
+      DEPLOY_SHA: ${{ needs.resolve.outputs.deploy_sha }}
     steps:
-    - name: set branch/tag and environment to deploy from inputs
-      run: |
-        if [ "${{ github.event_name }}" = "workflow_run" ]; then
-          # Auto: always deploy develop to staging
-          echo "BRANCH=develop" >> "$GITHUB_ENV"
-          # echo "BRANCH=${{ github.event.workflow_run.head_branch }}" >> "$GITHUB_ENV"  # auto deploy from branch if needed
-          echo "TARGET=staging" >> "$GITHUB_ENV"
-        else
-          # Manual: use inputs, with defaulting via parameter expansion
-          USER_INPUT_BRANCH=${{ inputs.branch }}
-          USER_INPUT_ENVIRONMENT=${{ inputs.environment }}
-
-          echo "BRANCH=${USER_INPUT_BRANCH:-develop}" >> "$GITHUB_ENV"
-          echo "TARGET=${USER_INPUT_ENVIRONMENT:-staging}" >> "$GITHUB_ENV"
-        fi
-    # GITHUB_SHA is the commit the workflow file was read from (the ref the run
-    # was dispatched on), not what capistrano deploys. Resolve BRANCH to the
-    # commit it points to now, so the deployment info and the New Relic marker
-    # name the deployed code. Capistrano fetches the branch a few seconds later,
-    # so a push in between would still make them differ.
-    - name: Resolve the commit being deployed
-      run: |
-        if [[ "${BRANCH}" =~ ^[0-9a-f]{40}$ ]]; then
-          DEPLOY_SHA=${BRANCH}
-        else
-          # For an annotated tag, prefer the peeled ^{} entry: the commit, not the tag object.
-          DEPLOY_SHA=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" \
-              "refs/heads/${BRANCH}" "refs/tags/${BRANCH}" "refs/tags/${BRANCH}^{}" 2>/dev/null |
-            awk -v b="${BRANCH}" '
-              $2 == "refs/heads/" b      { head = $1 }
-              $2 == "refs/tags/" b "^{}" { peeled = $1 }
-              $2 == "refs/tags/" b       { tag = $1 }
-              END { print (head ? head : (peeled ? peeled : tag)) }')
-        fi
-        echo "DEPLOY_SHA=${DEPLOY_SHA}" >> "$GITHUB_ENV"
     - name: Provide deployment info
       run: |
         echo "=== Deployment Details ======================================"
         echo "Time:        $(date -u +"%Y-%m-%d %H:%M:%S UTC")"
         echo "Branch/Tag:  ${BRANCH}"
         echo "Environment: ${TARGET}"
-        echo "Commit:      ${DEPLOY_SHA:-unresolved}"
+        echo "Commit:      ${DEPLOY_SHA}"
         echo "Workflow:    ${GITHUB_SHA}"
         echo "Triggered by: ${GITHUB_ACTOR}"
         echo "Event:       ${GITHUB_EVENT_NAME}"
@@ -107,8 +140,12 @@ jobs:
           echo "Mode:        manual deployment"
         fi
         echo "=============================================================="
-    # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
+    # Check out the commit being deployed, not the commit the workflow file came
+    # from (the default branch for workflow_run). config/deploy.rb sets rbenv_ruby
+    # from .ruby-version, so this keeps the servers' Ruby in step with the release.
     - uses: actions/checkout@v5
+      with:
+        ref: ${{ env.DEPLOY_SHA }}
     - uses: ruby/setup-ruby@v1
       with:
         bundler-cache: true # runs 'bundle install' and caches installed gems automatically
@@ -127,6 +164,11 @@ jobs:
         ssh-keyscan -H ${{ secrets.SSH_JUMPHOST }} > ~/.ssh/known_hosts
       shell: bash
     - uses: miloserdow/capistrano-deploy@v3
+      # The stage files set capistrano's :branch from ENV['BRANCH']. Pass the
+      # resolved commit so a push after the resolve job can't change what gets
+      # deployed. Step env overrides job env, so other steps still see the name.
+      env:
+        BRANCH: ${{ env.DEPLOY_SHA }}
       with:
         target: ${{ env.TARGET }} # which environment to deploy
         deploy_key: ${{ secrets.DEPLOY_ENC_KEY }} # Name of the variable configured in Settings/Secrets of your github project
@@ -144,7 +186,7 @@ jobs:
     # in that file matches the New Relic entity name per environment.
     - name: Read New Relic app_name from config for ${{ env.TARGET }}
       run: |
-        NAME=$(ruby -ryaml -e 'cfg = YAML.safe_load_file("config/newrelic.yml", aliases: true); print(cfg.fetch(ENV["TARGET"], {})["app_name"] || cfg.dig("common", "app_name"))')
+        NAME=$(ruby -ryaml -e 'cfg = YAML.safe_load(File.read("config/newrelic.yml"), aliases: true); print(cfg.fetch(ENV["TARGET"], {})["app_name"] || cfg.dig("common", "app_name"))')
         echo "NR_APP_NAME=${NAME}" >> "$GITHUB_ENV"
     - name: Record deployment in New Relic
       if: ${{ env.NR_APP_NAME != '' }}
@@ -157,10 +199,8 @@ jobs:
         entitySearch: "name = '${{ env.NR_APP_NAME }}' AND type = 'APPLICATION' AND domain = 'APM'"
         category: "Deployment"
         type: "Basic"
-        # Fall back to the branch name alone if the commit couldn't be resolved,
-        # rather than recording the workflow's own commit as the deployed one.
-        version: "${{ env.DEPLOY_SHA && format('{0}@{1}', env.BRANCH, env.DEPLOY_SHA) || env.BRANCH }}"
+        version: "${{ env.BRANCH }}@${{ env.DEPLOY_SHA }}"
         commit: "${{ env.DEPLOY_SHA }}"
         user: "${{ github.actor }}"
         description: "Deployed ontologies_api to ${{ env.TARGET }}"
-        changelog: "https://github.com/${{ github.repository }}/commits/${{ env.DEPLOY_SHA || env.BRANCH }}"
+        changelog: "https://github.com/${{ github.repository }}/commits/${{ env.DEPLOY_SHA }}"
