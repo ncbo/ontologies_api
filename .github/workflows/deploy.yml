@@ -112,6 +112,15 @@ jobs:
     - uses: ruby/setup-ruby@v1
       with:
         bundler-cache: true # runs 'bundle install' and caches installed gems automatically
+    # config/deploy.rb sets rbenv_ruby from .ruby-version in this checkout, which
+    # is the default branch for workflow_run, not the code being deployed. Use the
+    # deployed commit's .ruby-version so gems are installed for the Ruby the
+    # release runs on. Done after setup-ruby so the runner's Ruby is unchanged.
+    - name: Use the deployed commit's Ruby version on the servers
+      run: |
+        git fetch --depth 1 origin "${DEPLOY_SHA:-${BRANCH}}"
+        git show FETCH_HEAD:.ruby-version > .ruby-version
+        echo "Servers will use Ruby $(cat .ruby-version)"
     - name: get-deployment-config
       uses: actions/checkout@v5
       with:
