@@ -48,12 +48,12 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
 
-      - name: Set up Java 11 (native mode)
+      - name: Set up Java 17 (native mode)
         if: env.OPTK_CI_RUN_MODE == 'native'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '11'
+          java-version: '17'
 
       - name: Install native system dependencies
         if: env.OPTK_CI_RUN_MODE == 'native'
