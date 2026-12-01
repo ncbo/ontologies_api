@@ -8,12 +8,13 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/goo.git
-  revision: 779a7021057c6b541b58cc55b03d1521f187a133
+  revision: f9a12d4c9c8590c4caee277aeb88b34994039db0
   branch: development
   specs:
     goo (0.0.2)
       activesupport
       addressable (~> 2.8)
+      benchmark
       pry
       rdf
       rdf-raptor
@@ -29,10 +30,11 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_annotator.git
-  revision: 21ae00471d77f5f14a51d274a6d4a87114aa100f
+  revision: 6632cda3069e6f988f7a2c787cfe45277d1faebf
   branch: develop
   specs:
     ncbo_annotator (0.0.1)
+      benchmark
       goo
       ontologies_linked_data
       redis
@@ -40,10 +42,11 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_cron.git
-  revision: fc62ca921b523402f96d484981b1be895150dbe8
+  revision: 71b7217f0cd9285a6fe6ecebf33299de2234318d
   branch: develop
   specs:
     ncbo_cron (0.0.1)
+      benchmark
       dante
       faraday (~> 2)
       faraday-follow_redirects (~> 0)
@@ -69,12 +72,13 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ontologies_linked_data.git
-  revision: 3906cf8b90893a3c521e47dd186573d3ed67015e
+  revision: 7116f83e102bf9b1cc8ddddce7ebc57d8091548a
   branch: develop
   specs:
     ontologies_linked_data (0.0.1)
       activesupport
       bcrypt
+      benchmark
       csv
       down (~> 5.0)
       goo
@@ -141,6 +145,7 @@ GEM
     bcp47_spec (0.2.1)
     bcrypt (3.1.22)
     bcrypt_pbkdf (1.1.2)
+    benchmark (0.5.0)
     bcrypt_pbkdf (1.1.2-arm64-darwin)
     bcrypt_pbkdf (1.1.2-x86_64-darwin)
     bigdecimal (4.1.3)
@@ -611,6 +616,7 @@ CHECKSUMS
   bcp47_spec (0.2.1) sha256=3fd62edf96c126bd9624e4319ac74082a966081859d1ee0ef3c3041640a37810
   bcrypt (3.1.22) sha256=1f0072e88c2d705d94aff7f2c5cb02eb3f1ec4b8368671e19112527489f29032
   bcrypt_pbkdf (1.1.2) sha256=c2414c23ce66869b3eb9f643d6a3374d8322dfb5078125c82792304c10b94cf6
+  benchmark (0.5.0) sha256=465df122341aedcb81a2a24b4d3bd19b6c67c1530713fd533f3ff034e419236c
   bcrypt_pbkdf (1.1.2-arm64-darwin) sha256=afdd6feb6ed5a97b8e44caacb3f2d641b98af78e6a516d4a3520b69af5cf9fea
   bcrypt_pbkdf (1.1.2-x86_64-darwin) sha256=35f5639d0058e6c2cc2f856f9c0b14080543268d3047abe6bc81c513093caa0e
   bigdecimal (4.1.3) sha256=61ebe1e5e559bdc3cc6f2c0ee7f427321fc838f59611c294356eb04d6e21cf66
