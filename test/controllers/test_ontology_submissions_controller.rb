@@ -233,6 +233,65 @@ class TestOntologySubmissionsController < TestCase
     end
   end
 
+  # PATCH has no route-level write check, so a refusal comes from the gem's
+  # save-time WriteAccessDeniedError. With raise_errors off (as in production)
+  # Sinatra answered that with its catch-all 500; the app's error block must
+  # turn it into a 403 in every environment.
+  def test_gem_write_denial_is_403_with_raise_errors_off
+    _, _, onts = create_ontologies_and_submissions(ont_count: 1, submission_count: 1,
+      random_submission_count: false)
+    acronym = onts.first.bring(:acronym).acronym
+    stranger = self.class.create_user("patch_stranger_#{SecureRandom.hex(3)}")
+
+    begin
+      refute stranger.admin?, "acting user must not be a site admin"
+      with_settings(enable_security: true) do
+        with_settings(Sinatra::Application, raise_errors: false) do
+          patch "/ontologies/#{acronym}/submissions/1?apikey=#{stranger.apikey}",
+                MultiJson.dump({ description: "changed by a non-owner" }), "CONTENT_TYPE" => "application/json"
+        end
+      end
+      assert_equal(403, last_response.status, last_response.body)
+      assert_includes MultiJson.load(last_response.body)["errors"], "Access denied for this resource"
+
+      get "/ontologies/#{acronym}/submissions/1"
+      refute_equal "changed by a non-owner", MultiJson.load(last_response.body)["description"]
+    ensure
+      stranger.delete
+    end
+  end
+
+  def test_patch_submission_rejects_invalid_date
+    _, _, onts = create_ontologies_and_submissions(ont_count: 1, submission_count: 1,
+      random_submission_count: false)
+    acronym = onts.first.bring(:acronym).acronym
+
+    with_settings(Sinatra::Application, raise_errors: false) do
+      patch "/ontologies/#{acronym}/submissions/1", MultiJson.dump({ released: "not a date" }),
+            "CONTENT_TYPE" => "application/json"
+    end
+    assert_equal(400, last_response.status, last_response.body)
+    assert_match(/Invalid date for `released`/, last_response.body)
+  end
+
+  def test_submissions_reject_out_of_range_pagination
+    _, created_ont_acronyms = create_ontologies_and_submissions(ont_count: 1, submission_count: 1,
+      random_submission_count: false)
+    acronym = created_ont_acronyms.first
+
+    with_settings(Sinatra::Application, raise_errors: false) do
+      ["pagesize=-1", "page=1&pagesize=-1", "page=0&pagesize=-1"].each do |query|
+        get "/ontologies/#{acronym}/submissions?#{query}"
+        assert_equal(400, last_response.status, "#{query}: #{last_response.body}")
+      end
+      # page < 1 is served as the first page (search always did this).
+      ["page=0&pagesize=1", "page=-3&pagesize=1", "page=1&pagesize=1"].each do |query|
+        get "/ontologies/#{acronym}/submissions?#{query}"
+        assert last_response.ok?, "#{query}: #{last_response.status} #{last_response.body}"
+      end
+    end
+  end
+
   def test_download_submission
     num_onts_created, created_ont_acronyms, onts = create_ontologies_and_submissions(ont_count: 1, submission_count: 1,
       process_submission: false)

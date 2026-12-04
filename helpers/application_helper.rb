@@ -121,7 +121,11 @@ module Sinatra
           elsif attribute_settings && attribute_settings[:enforce] && attribute_settings[:enforce].include?(:date_time)
             # TODO: Remove this awful hack when obj.class.model_settings[:range][attribute] contains DateTime class
             is_array = value.is_a?(Array)
-            value = Array(value).map { |v| DateTime.parse(v) }
+            value = Array(value).map do |v|
+              DateTime.parse(v)
+            rescue Date::Error, TypeError
+              error 400, "Invalid date for `#{attribute}`: #{v.inspect}"
+            end
             value = value.first unless is_array
             value
           elsif attribute_settings && attribute_settings[:enforce] && attribute_settings[:enforce].include?(:uri) && attribute_settings[:enforce].include?(:list)

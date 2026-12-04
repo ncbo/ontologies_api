@@ -40,6 +40,9 @@ require_relative "config/inflections"
 # Inert unless OP_SPARQL_CIRCUIT_BREAKER is set (goo de-fork review D1/D2/D15).
 require_relative "config/resilience"
 
+# Map library exceptions (e.g. the gem's WriteAccessDeniedError) to HTTP statuses.
+require_relative "config/error_handlers"
+
 require 'request_store'
 
 # Protection settings
