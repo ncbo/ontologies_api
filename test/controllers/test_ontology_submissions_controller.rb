@@ -189,6 +189,50 @@ class TestOntologySubmissionsController < TestCase
     end
   end
 
+  # A non-admin who neither administers nor created the ontology must not be
+  # able to delete its submissions via either route. Site admins short-circuit
+  # writable?, so the acting user must not be one or the check is masked.
+  def test_delete_submissions_requires_write_access
+    _, _, onts = create_ontologies_and_submissions(ont_count: 1, submission_count: 2,
+      random_submission_count: false)
+    ont = onts.first
+    ont.bring(:acronym, :administeredBy)
+    acronym = ont.acronym
+    stranger = self.class.create_user("subdel_stranger_#{SecureRandom.hex(3)}")
+
+    begin
+      refute stranger.admin?, "acting user must not be a site admin"
+      refute_includes ont.administeredBy.map(&:id), stranger.id
+
+      single = bulk = nil
+      with_settings(enable_security: true) do
+        delete "/ontologies/#{acronym}/submissions/1?apikey=#{stranger.apikey}"
+        single = [last_response.status, last_response.body]
+
+        delete "/ontologies/#{acronym}/submissions?apikey=#{stranger.apikey}",
+               MultiJson.dump({ ontology_submission_ids: [2] }), "CONTENT_TYPE" => "application/json"
+        bulk = [last_response.status, last_response.body]
+      end
+
+      [1, 2].each do |sid|
+        get "/ontologies/#{acronym}/submissions/#{sid}"
+        assert(last_response.ok?, "Submission #{sid} was deleted by a non-owner (GET #{last_response.status})")
+      end
+      assert_equal(403, single[0], "Non-owner single delete not refused: #{single[1]}")
+      assert_equal(403, bulk[0], "Non-owner bulk delete not refused: #{bulk[1]}")
+
+      # Positive control: the ontology's administrator can still delete.
+      owner = ont.administeredBy.first
+      owner.bring(:apikey)
+      with_settings(enable_security: true) do
+        delete "/ontologies/#{acronym}/submissions/1?apikey=#{owner.apikey}"
+        assert_equal(204, last_response.status, get_errors(last_response))
+      end
+    ensure
+      stranger.delete
+    end
+  end
+
   def test_download_submission
     num_onts_created, created_ont_acronyms, onts = create_ontologies_and_submissions(ont_count: 1, submission_count: 1,
       process_submission: false)
