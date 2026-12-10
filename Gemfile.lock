@@ -30,7 +30,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_annotator.git
-  revision: 6632cda3069e6f988f7a2c787cfe45277d1faebf
+  revision: 1f41e8fb513dd419a29ff0d3bca390c0da273f50
   branch: develop
   specs:
     ncbo_annotator (0.0.1)
