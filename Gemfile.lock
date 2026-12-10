@@ -30,7 +30,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_annotator.git
-  revision: 7e5449c85929d6cd16e789336fa20016c3ddd587
+  revision: 297c4443dbab903cd75435a136fe16b2a8dd9777
   branch: master
   specs:
     ncbo_annotator (0.0.1)
@@ -61,7 +61,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_ontology_recommender.git
-  revision: e5d50673611d0b64f5d7606a9cb8efec07ac58ad
+  revision: ddef2902ed16164bfd53840f51b8b2f293c9c324
   branch: master
   specs:
     ncbo_ontology_recommender (0.0.1)
