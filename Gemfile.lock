@@ -61,7 +61,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_ontology_recommender.git
-  revision: 3cad728a82ecf3e706dfa12e71c738671720f8bd
+  revision: 2cd0fd655656bd582915e2a495c1e0c8c4f2dd73
   branch: develop
   specs:
     ncbo_ontology_recommender (0.0.1)
