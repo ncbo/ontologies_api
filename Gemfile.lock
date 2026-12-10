@@ -8,7 +8,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/goo.git
-  revision: f9a12d4c9c8590c4caee277aeb88b34994039db0
+  revision: 5b49a42253f874f6f4aacbd8ee5d4ca25687bc8f
   branch: development
   specs:
     goo (0.0.2)
@@ -61,7 +61,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_ontology_recommender.git
-  revision: 46bd61208197f73f8b76116b8a97a3106e46ead8
+  revision: 3cad728a82ecf3e706dfa12e71c738671720f8bd
   branch: develop
   specs:
     ncbo_ontology_recommender (0.0.1)
@@ -72,7 +72,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ontologies_linked_data.git
-  revision: 7116f83e102bf9b1cc8ddddce7ebc57d8091548a
+  revision: 9ea03a2cbb5ee9f43e596c98f1f7d68b9e50de05
   branch: develop
   specs:
     ontologies_linked_data (0.0.1)
@@ -145,9 +145,9 @@ GEM
     bcp47_spec (0.2.1)
     bcrypt (3.1.22)
     bcrypt_pbkdf (1.1.2)
-    benchmark (0.5.0)
     bcrypt_pbkdf (1.1.2-arm64-darwin)
     bcrypt_pbkdf (1.1.2-x86_64-darwin)
+    benchmark (0.5.0)
     bigdecimal (4.1.3)
     builder (3.3.0)
     byebug (12.0.0)
@@ -616,9 +616,9 @@ CHECKSUMS
   bcp47_spec (0.2.1) sha256=3fd62edf96c126bd9624e4319ac74082a966081859d1ee0ef3c3041640a37810
   bcrypt (3.1.22) sha256=1f0072e88c2d705d94aff7f2c5cb02eb3f1ec4b8368671e19112527489f29032
   bcrypt_pbkdf (1.1.2) sha256=c2414c23ce66869b3eb9f643d6a3374d8322dfb5078125c82792304c10b94cf6
-  benchmark (0.5.0) sha256=465df122341aedcb81a2a24b4d3bd19b6c67c1530713fd533f3ff034e419236c
   bcrypt_pbkdf (1.1.2-arm64-darwin) sha256=afdd6feb6ed5a97b8e44caacb3f2d641b98af78e6a516d4a3520b69af5cf9fea
   bcrypt_pbkdf (1.1.2-x86_64-darwin) sha256=35f5639d0058e6c2cc2f856f9c0b14080543268d3047abe6bc81c513093caa0e
+  benchmark (0.5.0) sha256=465df122341aedcb81a2a24b4d3bd19b6c67c1530713fd533f3ff034e419236c
   bigdecimal (4.1.3) sha256=61ebe1e5e559bdc3cc6f2c0ee7f427321fc838f59611c294356eb04d6e21cf66
   builder (3.3.0) sha256=497918d2f9dca528fdca4b88d84e4ef4387256d984b8154e9d5d3fe5a9c8835f
   byebug (12.0.0) sha256=d4a150d291cca40b66ec9ca31f754e93fed8aa266a17335f71bb0afa7fca1a1e
