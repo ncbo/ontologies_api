@@ -8,12 +8,13 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/goo.git
-  revision: 21ed8a9073b081fe27a154c0a56e4f2d0257f9af
+  revision: d56b554256e7f093c13b0911113894f67ab96948
   branch: main
   specs:
     goo (0.0.2)
       activesupport
       addressable (~> 2.8)
+      benchmark
       pry
       rdf
       rdf-raptor
@@ -29,10 +30,11 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_annotator.git
-  revision: ce6b78fa24b1b78756cbe1c64c503b5a47bd6448
+  revision: 7e5449c85929d6cd16e789336fa20016c3ddd587
   branch: master
   specs:
     ncbo_annotator (0.0.1)
+      benchmark
       goo
       ontologies_linked_data
       redis
@@ -40,10 +42,11 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_cron.git
-  revision: 01ef375e8e72cff8f9643f585cc4e40b8982eac4
+  revision: 7b1db472f8b9f449a100f1ff3bd0eca7bb6a5d80
   branch: master
   specs:
     ncbo_cron (0.0.1)
+      benchmark
       dante
       faraday (~> 2)
       faraday-follow_redirects (~> 0)
@@ -58,7 +61,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_ontology_recommender.git
-  revision: d903b8820a48689f0d4518122bdcd5c94a56c8a0
+  revision: e5d50673611d0b64f5d7606a9cb8efec07ac58ad
   branch: master
   specs:
     ncbo_ontology_recommender (0.0.1)
@@ -69,12 +72,13 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ontologies_linked_data.git
-  revision: ca897f22355c0824a5e0df7819bfcc96ac6c1c1c
+  revision: 0a79bfeb0474a06c8e6007fe990afb987640ddfb
   branch: master
   specs:
     ontologies_linked_data (0.0.1)
       activesupport
       bcrypt
+      benchmark
       csv
       down (~> 5.0)
       goo
@@ -143,6 +147,7 @@ GEM
     bcrypt_pbkdf (1.1.2)
     bcrypt_pbkdf (1.1.2-arm64-darwin)
     bcrypt_pbkdf (1.1.2-x86_64-darwin)
+    benchmark (0.5.0)
     bigdecimal (4.1.3)
     builder (3.3.0)
     byebug (12.0.0)
@@ -613,6 +618,7 @@ CHECKSUMS
   bcrypt_pbkdf (1.1.2) sha256=c2414c23ce66869b3eb9f643d6a3374d8322dfb5078125c82792304c10b94cf6
   bcrypt_pbkdf (1.1.2-arm64-darwin) sha256=afdd6feb6ed5a97b8e44caacb3f2d641b98af78e6a516d4a3520b69af5cf9fea
   bcrypt_pbkdf (1.1.2-x86_64-darwin) sha256=35f5639d0058e6c2cc2f856f9c0b14080543268d3047abe6bc81c513093caa0e
+  benchmark (0.5.0) sha256=465df122341aedcb81a2a24b4d3bd19b6c67c1530713fd533f3ff034e419236c
   bigdecimal (4.1.3) sha256=61ebe1e5e559bdc3cc6f2c0ee7f427321fc838f59611c294356eb04d6e21cf66
   builder (3.3.0) sha256=497918d2f9dca528fdca4b88d84e4ef4387256d984b8154e9d5d3fe5a9c8835f
   byebug (12.0.0) sha256=d4a150d291cca40b66ec9ca31f754e93fed8aa266a17335f71bb0afa7fca1a1e
