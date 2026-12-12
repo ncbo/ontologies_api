@@ -30,7 +30,7 @@ class UsersController < ApplicationController
       username = params["username"]
       user = send_reset_token(email, username)
 
-      if user.valid?
+      if user.nil? || user.valid?
         halt 204
       else
         error 422, user.errors
