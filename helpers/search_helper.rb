@@ -167,7 +167,7 @@ module Sinatra
         # No acronym restriction: provide Solr's match-all literal so the
         # subsequent `filter_query << " AND <clause>"` appends produce a
         # well-formed `fq` instead of starting with a stray AND.
-        filter_query = "*:*" if filter_query.empty?
+        filter_query = +"*:*" if filter_query.empty?
 
         # add subtree filter query if not empty
         filter_query << subtree_filter_query
@@ -353,7 +353,7 @@ module Sinatra
 
       def get_tokenized_standard_query(text, params)
         words = text.split
-        query = "("
+        query = +"("
         query << get_non_quoted_field_query_param(words, "prefLabel")
         query << " OR "
         query << get_non_quoted_field_query_param(words, "synonym")
@@ -368,7 +368,7 @@ module Sinatra
       end
 
       def get_quoted_field_query_param(words, clause, fieldName="")
-        query = fieldName.empty? ? "" : "#{fieldName}:"
+        query = fieldName.empty? ? +"" : "#{fieldName}:"
 
         if words.length > 1
           query << "("
@@ -389,7 +389,7 @@ module Sinatra
       end
 
       def get_non_quoted_field_query_param(words, fieldName="")
-        query = fieldName.empty? ? "" : "#{fieldName}:"
+        query = fieldName.empty? ? +"" : "#{fieldName}:"
         query << words.join(" ")
 
         query

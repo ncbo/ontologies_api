@@ -1,4 +1,5 @@
 require 'sinatra/base'
+require 'securerandom'
 
 module Sinatra
   module Helpers
@@ -128,10 +129,7 @@ module Sinatra
       end
 
       def token(len)
-        chars = ('a'..'z').to_a + ('A'..'Z').to_a + ('1'..'9').to_a
-        token = ''
-        1.upto(len) { |i| token << chars[rand(chars.size - 1)] }
-        token
+        SecureRandom.alphanumeric(len)
       end
 
       def reset_password(email, username, token)
@@ -141,7 +139,11 @@ module Sinatra
         return [nil, false] unless user
 
         user.show_apikey = true
-        token_accepted = token.eql?(user.resetToken)
+        # Constant-time compare so response timing doesn't leak how much of the token matched.
+        # secure_compare raises on nil, so require both to be strings (no token issued => reject).
+        stored_token = user.resetToken
+        token_accepted = token.is_a?(String) && stored_token.is_a?(String) &&
+                         Rack::Utils.secure_compare(token, stored_token)
         if token_accepted
           error 401, 'Invalid password reset token' if user.resetTokenExpireTime.nil?
           error 401, 'The password reset token expired' if user.resetTokenExpireTime < Time.now.to_i
