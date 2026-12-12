@@ -133,6 +133,12 @@ class TestUsersController < TestCase
     end
   end
 
+  def test_search_users_rejects_repeated_search_parameter
+    get '/users?search[]=mailmarker@example.org&search[]=username_marker&search_fields=email'
+
+    assert_equal 400, last_response.status
+  end
+
   def test_search_users_rejects_all_with_other_fields
     as_admin do |apikey|
       get '/users', search: 'mailmarker', search_fields: 'all,email', apikey: apikey
@@ -141,14 +147,69 @@ class TestUsersController < TestCase
     end
   end
 
-  # A non-admin must not be able to regex-search personal fields: a search on an
-  # email domain fragment would return every user at an institution.
-  def test_search_users_by_email_forbidden_for_non_admin
+  # A non-admin can find a user by their full email address, e.g. to add them as
+  # an ontology administrator, but the address itself stays hidden.
+  def test_search_users_by_exact_email_for_non_admin
     with_settings(enable_security: true) do
-      get '/users', search: 'mailmarker', search_fields: 'email', apikey: @@users.first.apikey
+      users_page = search_users('MailMarker@Example.org', search_fields: 'email', apikey: @@users.first.apikey)
 
-      assert_equal 403, last_response.status
-      assert_includes last_response.body, 'restricted to administrators'
+      assert_equal ['email_account'], users_page['collection'].map { |user| user['username'] }
+      refute_includes users_page['collection'].first, 'email'
+    end
+  end
+
+  # A partial match would list every user at an institution, or recover a
+  # hidden address one character at a time. Regex syntax is matched literally.
+  def test_search_users_by_partial_email_finds_nothing_for_non_admin
+    with_settings(enable_security: true) do
+      ['mailmarker', 'example.org', 'mailmarker@example.or', 'ailmarker@example.org',
+       '^mail', '.*@example.org', 'mailmarker@example\.org'].each do |term|
+        users_page = search_users(term, search_fields: 'email', apikey: @@users.first.apikey)
+
+        assert_empty users_page['collection'], "#{term} matched part of an email address"
+      end
+    end
+  end
+
+  # The account picker sends both fields: part of a username, or a full address.
+  def test_search_users_by_username_or_exact_email_for_non_admin
+    with_settings(enable_security: true) do
+      apikey = @@users.first.apikey
+      by_username = search_users('username_marker', search_fields: 'username,email', apikey: apikey)
+      by_email = search_users('mailmarker@example.org', search_fields: 'username,email', apikey: apikey)
+
+      assert_equal ['username_marker_account'], by_username['collection'].map { |user| user['username'] }
+      assert_equal ['email_account'], by_email['collection'].map { |user| user['username'] }
+    end
+  end
+
+  def test_search_users_by_partial_email_for_admin
+    as_admin do |apikey|
+      users_page = search_users('MAILMARKER', search_fields: 'email', apikey: apikey)
+
+      assert_equal ['email_account'], users_page['collection'].map { |user| user['username'] }
+    end
+  end
+
+  # The term is placed in a quoted string in the SPARQL query, so quotes and
+  # backslashes in it must neither break the query nor widen the match.
+  def test_search_users_term_with_quotes_and_backslashes
+    # Username and name search is still a regex for everyone, so only quotes here
+    as_admin do |apikey|
+      ['"', 'mail"marker'].each do |term|
+        users_page = search_users(term, search_fields: 'all', apikey: apikey)
+
+        assert_empty users_page['collection'], "admin search for #{term} matched users"
+      end
+    end
+
+    # A full-address search is literal, whatever the term contains
+    with_settings(enable_security: true) do
+      ['"', '\\', 'mailmarker@example.org\\', '") || true || REGEX("x', 'x" || true || "'].each do |term|
+        users_page = search_users(term, search_fields: 'email', apikey: @@users.first.apikey)
+
+        assert_empty users_page['collection'], "search for #{term} matched users"
+      end
     end
   end
 

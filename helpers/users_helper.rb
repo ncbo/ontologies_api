@@ -6,18 +6,25 @@ module Sinatra
       USER_SEARCH_FIELDS = %i[username email firstName lastName].freeze
       DEFAULT_USER_SEARCH_FIELDS = %i[username].freeze
       ALL_USER_SEARCH_FIELDS = 'all'.freeze
-      # Regex-searching anything but `username` is account enumeration by
-      # personal data: a search for an email domain fragment returns every user
-      # at an institution. Self-registration is open, so holding a valid API Key
-      # is not a privilege signal - these fields are administrator-only.
+      # Self-registration is open, so holding a valid API Key is not a privilege
+      # signal. Searching by name is administrator-only. Anyone can search by
+      # email, but only administrators match part of an address; everyone else
+      # needs the full address (see `exact_email_search?`).
       # See ncbo/bioportal-project#337.
-      ADMIN_ONLY_USER_SEARCH_FIELDS = (USER_SEARCH_FIELDS - DEFAULT_USER_SEARCH_FIELDS).freeze
+      ADMIN_ONLY_USER_SEARCH_FIELDS = %i[firstName lastName].freeze
+
+      # Characters with a meaning in a SPARQL (XPath) regular expression, and
+      # the characters that would end or break the quoted string Goo puts the
+      # pattern in.
+      REGEX_SPECIAL_CHARACTERS = /[\\.?*+(){}\[\]^$|]/.freeze
+      SPARQL_STRING_ESCAPES = { '\\' => '\\\\', '"' => '\\"', "\n" => '\\n', "\r" => '\\r' }.freeze
 
       def get_users
         attributes, page, size, order_by, _ = settings_params(LinkedData::Models::User)
         query = User.where.include(attributes)
 
         if params['search']
+          error 400, 'The search parameter must be a single value' unless params['search'].is_a?(String)
           query = query.filter(user_search_filter(params['search']))
         end
 
@@ -29,11 +36,38 @@ module Sinatra
 
       def user_search_filter(term)
         field, *remaining_fields = user_search_fields
-        filter = Goo::Filter.new(field).regex(term)
+        filter = user_field_filter(field, term)
         remaining_fields.each do |search_field|
-          filter = filter.or(Goo::Filter.new(search_field).regex(term))
+          filter = filter.or(user_field_filter(search_field, term))
         end
         filter
+      end
+
+      ##
+      # Goo matches with REGEX(STR(?field), "<pattern>", "i") and puts the
+      # pattern in the quoted string as given, so it is escaped for that string
+      # here. Matching is case-insensitive either way.
+      def user_field_filter(field, term)
+        pattern = exact_email_search?(field) ? "^#{regex_literal(term.strip)}$" : term
+        Goo::Filter.new(field).regex(sparql_string_escape(pattern))
+      end
+
+      ##
+      # `email` is only serialized for administrators and the account's owner,
+      # so for anyone else a partial match would be a way around that: it lists
+      # everyone at an institution, or recovers an address one character at a
+      # time. Everyone else can find a user by their full address only, which
+      # tells them the username and nothing they didn't already know.
+      def exact_email_search?(field)
+        field == :email && !current_user.admin?
+      end
+
+      def regex_literal(text)
+        text.gsub(REGEX_SPECIAL_CHARACTERS) { |character| "\\#{character}" }
+      end
+
+      def sparql_string_escape(text)
+        text.gsub(/[\\"\n\r]/, SPARQL_STRING_ESCAPES)
       end
 
       def user_search_fields
@@ -54,7 +88,7 @@ module Sinatra
         return fields if restricted.empty? || current_user.admin?
 
         error 403, "Searching users by #{restricted.join(', ')} is restricted to administrators. " \
-                   "Allowed fields: #{DEFAULT_USER_SEARCH_FIELDS.join(', ')}"
+                   "Allowed fields: #{(USER_SEARCH_FIELDS - ADMIN_ONLY_USER_SEARCH_FIELDS).join(', ')}"
       end
 
       def requested_user_search_fields
