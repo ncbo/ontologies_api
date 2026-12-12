@@ -121,7 +121,13 @@ module Sinatra
           elsif attribute_settings && attribute_settings[:enforce] && attribute_settings[:enforce].include?(:date_time)
             # TODO: Remove this awful hack when obj.class.model_settings[:range][attribute] contains DateTime class
             is_array = value.is_a?(Array)
-            value = Array(value).map { |v| DateTime.parse(v) }
+            value = Array(value).map do |v|
+              DateTime.parse(v)
+            rescue Date::Error, TypeError
+              # Same shape and status as a goo validation failure, so clients
+              # (the UI's per-field form errors) can attach it to the attribute.
+              error 422, { attribute.to_sym => { date_time: "Attribute `#{attribute}` with the value `#{v}` must be `date_time`" } }
+            end
             value = value.first unless is_array
             value
           elsif attribute_settings && attribute_settings[:enforce] && attribute_settings[:enforce].include?(:uri) && attribute_settings[:enforce].include?(:list)
