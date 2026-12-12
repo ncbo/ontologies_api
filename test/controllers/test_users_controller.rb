@@ -158,8 +158,7 @@ class TestUsersController < TestCase
     end
   end
 
-  # A partial match would list every user at an institution, or recover a
-  # hidden address one character at a time. Regex syntax is matched literally.
+  # Regex syntax in the term is matched literally.
   def test_search_users_by_partial_email_finds_nothing_for_non_admin
     with_settings(enable_security: true) do
       ['mailmarker', 'example.org', 'mailmarker@example.or', 'ailmarker@example.org',
