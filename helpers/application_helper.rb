@@ -124,7 +124,9 @@ module Sinatra
             value = Array(value).map do |v|
               DateTime.parse(v)
             rescue Date::Error, TypeError
-              error 400, "Invalid date for `#{attribute}`: #{v.inspect}"
+              # Same shape and status as a goo validation failure, so clients
+              # (the UI's per-field form errors) can attach it to the attribute.
+              error 422, { attribute.to_sym => { date_time: "Attribute `#{attribute}` with the value `#{v}` must be `date_time`" } }
             end
             value = value.first unless is_array
             value

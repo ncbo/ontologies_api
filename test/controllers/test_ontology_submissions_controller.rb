@@ -270,8 +270,10 @@ class TestOntologySubmissionsController < TestCase
       patch "/ontologies/#{acronym}/submissions/1", MultiJson.dump({ released: "not a date" }),
             "CONTENT_TYPE" => "application/json"
     end
-    assert_equal(400, last_response.status, last_response.body)
-    assert_match(/Invalid date for `released`/, last_response.body)
+    assert_equal(422, last_response.status, last_response.body)
+    # goo's validation-error shape: errors keyed by attribute, then validator.
+    errors = MultiJson.load(last_response.body)["errors"]
+    assert_match(/`released`.*must be `date_time`/, errors.first.dig("released", "date_time"))
   end
 
   def test_submissions_reject_out_of_range_pagination
