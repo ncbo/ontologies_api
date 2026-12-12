@@ -170,22 +170,28 @@ class TestUsersController < TestCase
     post "/users/create_reset_password_token", {username: username, email: "bademail@example.org"}
     user = User.find(username).include(User.attributes).first
     assert_nil user.resetToken
-    assert_equal 404, last_response.status
+    # Unknown email/username pair gets the same response as a known one
+    assert_equal 204, last_response.status
+    post "/users/create_reset_password_token", {username: 'badusername', email: "#{username}@example.org"}
+    assert_equal 204, last_response.status
     post "/users/reset_password", {username: 'badusername', email: "#{username}@example.org", token: 'badtoken'}
+    assert_equal 401, last_response.status
     post "/users/create_reset_password_token", {username: username, email: "#{username}@example.org"}
     assert_equal 204, last_response.status
     user = User.find(username).include(User.attributes).first
     refute_nil user.resetToken
     post "/users/reset_password", {username: username, email: "#{username}@example.org", token: 'badtoken'}
     assert_equal 401, last_response.status
+    bad_token_body = last_response.body
     post "/users/reset_password", {username: 'badusername', email: "#{username}@example.org", token: 'badtoken'}
-    assert_equal 404, last_response.status
+    assert_equal 401, last_response.status
+    assert_equal bad_token_body, last_response.body
     post "/users/reset_password", {username: username, token: user.resetToken}
-    assert_equal 404, last_response.status
+    assert_equal 401, last_response.status
     post "/users/reset_password", {email: "#{username}@example.org", token: user.resetToken}
-    assert_equal 404, last_response.status
+    assert_equal 401, last_response.status
     post "/users/reset_password", {username: username, email: "badexampe@example.org", token: user.resetToken}
-    assert_equal 404, last_response.status
+    assert_equal 401, last_response.status
     post "/users/reset_password", {username: username, email: "#{username}@example.org", token: user.resetToken}
     assert_equal 200, last_response.status
     assert_equal "#{username}@example.org", MultiJson.load(last_response.body)["email"]
