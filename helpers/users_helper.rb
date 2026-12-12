@@ -6,16 +6,11 @@ module Sinatra
       USER_SEARCH_FIELDS = %i[username email firstName lastName].freeze
       DEFAULT_USER_SEARCH_FIELDS = %i[username].freeze
       ALL_USER_SEARCH_FIELDS = 'all'.freeze
-      # Self-registration is open, so holding a valid API Key is not a privilege
-      # signal. Searching by name is administrator-only. Anyone can search by
-      # email, but only administrators match part of an address; everyone else
-      # needs the full address (see `exact_email_search?`).
-      # See ncbo/bioportal-project#337.
+      # Name search is admin-only; non-admins can search email by full address
+      # only. See ncbo/bioportal-project#337.
       ADMIN_ONLY_USER_SEARCH_FIELDS = %i[firstName lastName].freeze
 
-      # Characters with a meaning in a SPARQL (XPath) regular expression, and
-      # the characters that would end or break the quoted string Goo puts the
-      # pattern in.
+      # Regex metacharacters, and characters to escape inside a SPARQL string.
       REGEX_SPECIAL_CHARACTERS = /[\\.?*+(){}\[\]^$|]/.freeze
       SPARQL_STRING_ESCAPES = { '\\' => '\\\\', '"' => '\\"', "\n" => '\\n', "\r" => '\\r' }.freeze
 
@@ -43,21 +38,13 @@ module Sinatra
         filter
       end
 
-      ##
-      # Goo matches with REGEX(STR(?field), "<pattern>", "i") and puts the
-      # pattern in the quoted string as given, so it is escaped for that string
-      # here. Matching is case-insensitive either way.
+      # Goo puts the pattern unescaped into REGEX(STR(?field), "...", "i").
       def user_field_filter(field, term)
         pattern = exact_email_search?(field) ? "^#{regex_literal(term.strip)}$" : term
         Goo::Filter.new(field).regex(sparql_string_escape(pattern))
       end
 
-      ##
-      # `email` is only serialized for administrators and the account's owner,
-      # so for anyone else a partial match would be a way around that: it lists
-      # everyone at an institution, or recovers an address one character at a
-      # time. Everyone else can find a user by their full address only, which
-      # tells them the username and nothing they didn't already know.
+      # Non-admins can only match a full email address.
       def exact_email_search?(field)
         field == :email && !current_user.admin?
       end
