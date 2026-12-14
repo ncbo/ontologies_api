@@ -42,7 +42,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_cron.git
-  revision: 71b7217f0cd9285a6fe6ecebf33299de2234318d
+  revision: c29d7453fd8706157fa2978e40187fb3016a434c
   branch: develop
   specs:
     ncbo_cron (0.0.1)
