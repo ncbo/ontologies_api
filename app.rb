@@ -29,6 +29,7 @@ require_relative 'lib/rack/param_translator'
 require_relative 'lib/rack/slice_detection'
 require_relative 'lib/rack/request_lang'
 require_relative 'lib/rack/trailing_slash_redirect'
+require_relative 'lib/rack/crawler_files'
 
 # Logging setup
 require_relative "config/logging"
@@ -151,6 +152,10 @@ use Rack::ParamTranslator
 
 use RequestStore::Middleware
 use Rack::RequestLang
+
+# /robots.txt and /favicon.ico are answered without an API key, so this must
+# come before the authorization middleware.
+use Rack::CrawlerFiles
 
 require_relative 'config/keyless_doc_examples'
 use LinkedData::Security::Authorization, keyless_requests: KEYLESS_DOC_EXAMPLES

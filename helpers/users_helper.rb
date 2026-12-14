@@ -1,4 +1,5 @@
 require 'sinatra/base'
+require 'securerandom'
 
 module Sinatra
   module Helpers
@@ -6,12 +7,20 @@ module Sinatra
       USER_SEARCH_FIELDS = %i[username email firstName lastName].freeze
       DEFAULT_USER_SEARCH_FIELDS = %i[username].freeze
       ALL_USER_SEARCH_FIELDS = 'all'.freeze
+      # Name search is admin-only; non-admins can search email by full address
+      # only. See ncbo/bioportal-project#337.
+      ADMIN_ONLY_USER_SEARCH_FIELDS = %i[firstName lastName].freeze
+
+      # Regex metacharacters, and characters to escape inside a SPARQL string.
+      REGEX_SPECIAL_CHARACTERS = /[\\.?*+(){}\[\]^$|]/.freeze
+      SPARQL_STRING_ESCAPES = { '\\' => '\\\\', '"' => '\\"', "\n" => '\\n', "\r" => '\\r' }.freeze
 
       def get_users
         attributes, page, size, order_by, _ = settings_params(LinkedData::Models::User)
         query = User.where.include(attributes)
 
         if params['search']
+          error 400, 'The search parameter must be a single value' unless params['search'].is_a?(String)
           query = query.filter(user_search_filter(params['search']))
         end
 
@@ -23,11 +32,30 @@ module Sinatra
 
       def user_search_filter(term)
         field, *remaining_fields = user_search_fields
-        filter = Goo::Filter.new(field).regex(term)
+        filter = user_field_filter(field, term)
         remaining_fields.each do |search_field|
-          filter = filter.or(Goo::Filter.new(search_field).regex(term))
+          filter = filter.or(user_field_filter(search_field, term))
         end
         filter
+      end
+
+      # Goo puts the pattern unescaped into REGEX(STR(?field), "...", "i").
+      def user_field_filter(field, term)
+        pattern = exact_email_search?(field) ? "^#{regex_literal(term.strip)}$" : term
+        Goo::Filter.new(field).regex(sparql_string_escape(pattern))
+      end
+
+      # Non-admins can only match a full email address.
+      def exact_email_search?(field)
+        field == :email && !current_user.admin?
+      end
+
+      def regex_literal(text)
+        text.gsub(REGEX_SPECIAL_CHARACTERS) { |character| "\\#{character}" }
+      end
+
+      def sparql_string_escape(text)
+        text.gsub(/[\\"\n\r]/, SPARQL_STRING_ESCAPES)
       end
 
       def user_search_fields
@@ -35,12 +63,20 @@ module Sinatra
         return DEFAULT_USER_SEARCH_FIELDS if fields.empty?
 
         validate_all_user_search_fields!(fields)
-        return USER_SEARCH_FIELDS if fields == [ALL_USER_SEARCH_FIELDS]
+        return authorize_user_search_fields!(USER_SEARCH_FIELDS) if fields == [ALL_USER_SEARCH_FIELDS]
 
         fields = fields.map(&:to_sym)
         validate_known_user_search_fields!(fields)
 
-        fields
+        authorize_user_search_fields!(fields)
+      end
+
+      def authorize_user_search_fields!(fields)
+        restricted = fields & ADMIN_ONLY_USER_SEARCH_FIELDS
+        return fields if restricted.empty? || current_user.admin?
+
+        error 403, "Searching users by #{restricted.join(', ')} is restricted to administrators. " \
+                   "Allowed fields: #{(USER_SEARCH_FIELDS - ADMIN_ONLY_USER_SEARCH_FIELDS).join(', ')}"
       end
 
       def requested_user_search_fields
@@ -81,7 +117,8 @@ module Sinatra
 
       def send_reset_token(email, username)
         user = LinkedData::Models::User.where(email: email, username: username).include(LinkedData::Models::User.attributes).first
-        error 404, 'User not found' unless user
+        # Return nil (caller replies 204) so the response doesn't reveal whether the email/username pair exists
+        return nil unless user
         reset_token = token(36)
         user.resetToken = reset_token
         user.resetTokenExpireTime = Time.now.to_i + 1.hours.to_i
@@ -92,19 +129,21 @@ module Sinatra
       end
 
       def token(len)
-        chars = ('a'..'z').to_a + ('A'..'Z').to_a + ('1'..'9').to_a
-        token = ''
-        1.upto(len) { |i| token << chars[rand(chars.size - 1)] }
-        token
+        SecureRandom.alphanumeric(len)
       end
 
       def reset_password(email, username, token)
         user = LinkedData::Models::User.where(email: email, username: username).include(User.goo_attrs_to_load(includes_param) + [:resetToken, :passwordHash, :resetTokenExpireTime]).first
 
-        error 404, 'User not found' unless user
+        # Same 401 as a bad token, so the response doesn't reveal whether the email/username pair exists
+        return [nil, false] unless user
 
         user.show_apikey = true
-        token_accepted = token.eql?(user.resetToken)
+        # Constant-time compare so response timing doesn't leak how much of the token matched.
+        # secure_compare raises on nil, so require both to be strings (no token issued => reject).
+        stored_token = user.resetToken
+        token_accepted = token.is_a?(String) && stored_token.is_a?(String) &&
+                         Rack::Utils.secure_compare(token, stored_token)
         if token_accepted
           error 401, 'Invalid password reset token' if user.resetTokenExpireTime.nil?
           error 401, 'The password reset token expired' if user.resetTokenExpireTime < Time.now.to_i

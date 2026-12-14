@@ -49,7 +49,7 @@ module Sinatra
         # No acronym restriction: provide Solr's match-all literal so the
         # subsequent `filter_query << " AND <clause>"` appends produce a
         # well-formed `fq` instead of starting with a stray AND.
-        filter_query = "*:*" if filter_query.empty?
+        filter_query = +"*:*" if filter_query.empty?
 
         ontology_types_clause = ontology_types.empty? ? "" : get_quoted_field_query_param(ontology_types, "OR", "ontologyType")
         filter_query = "#{filter_query} AND #{ontology_types_clause}" unless (ontology_types_clause.empty?)

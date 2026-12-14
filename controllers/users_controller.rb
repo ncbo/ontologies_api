@@ -30,7 +30,7 @@ class UsersController < ApplicationController
       username = params["username"]
       user = send_reset_token(email, username)
 
-      if user.valid?
+      if user.nil? || user.valid?
         halt 204
       else
         error 422, user.errors
@@ -51,6 +51,11 @@ class UsersController < ApplicationController
 
       user, token_accepted = reset_password(email, username, token)
       if token_accepted
+        # A valid reset token proves the caller is this user, so make them the
+        # request's remote user before serializing - otherwise the owner-only
+        # `email` filter would strip their own address from the response the UI
+        # logs them in with. Same rationale as /users/authenticate.
+        update_current_user(user)
         reply user
       else
         error 401, "Password reset not authorized with this token"

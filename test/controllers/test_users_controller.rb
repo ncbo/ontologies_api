@@ -88,45 +88,152 @@ class TestUsersController < TestCase
     assert_equal 0, users_page['pageCount']
   end
 
+  # Searching anything but `username` is administrator-only, so these now run
+  # with an admin key. See ncbo/bioportal-project#337.
   def test_search_users_by_email
-    users_page = search_users('mailmarker', search_fields: 'all')
-    usernames = users_page['collection'].map { |user| user['username'] }
+    as_admin do |apikey|
+      users_page = search_users('mailmarker', search_fields: 'all', apikey: apikey)
+      usernames = users_page['collection'].map { |user| user['username'] }
 
-    assert_equal ['email_account'], usernames
-    assert_equal 1, users_page['totalCount']
-    assert_equal 1, users_page['pageCount']
+      assert_equal ['email_account'], usernames
+      assert_equal 1, users_page['totalCount']
+      assert_equal 1, users_page['pageCount']
+    end
   end
 
   def test_search_users_by_first_name
-    users_page = search_users('given_marker', search_fields: 'all')
-    usernames = users_page['collection'].map { |user| user['username'] }
+    as_admin do |apikey|
+      users_page = search_users('given_marker', search_fields: 'all', apikey: apikey)
+      usernames = users_page['collection'].map { |user| user['username'] }
 
-    assert_equal ['first_name_account'], usernames
-    assert_equal 1, users_page['totalCount']
-    assert_equal 1, users_page['pageCount']
+      assert_equal ['first_name_account'], usernames
+      assert_equal 1, users_page['totalCount']
+      assert_equal 1, users_page['pageCount']
+    end
   end
 
   def test_search_users_by_last_name
-    users_page = search_users('family_marker', search_fields: 'all')
-    usernames = users_page['collection'].map { |user| user['username'] }
+    as_admin do |apikey|
+      users_page = search_users('family_marker', search_fields: 'all', apikey: apikey)
+      usernames = users_page['collection'].map { |user| user['username'] }
 
-    assert_equal ['last_name_account'], usernames
-    assert_equal 1, users_page['totalCount']
-    assert_equal 1, users_page['pageCount']
+      assert_equal ['last_name_account'], usernames
+      assert_equal 1, users_page['totalCount']
+      assert_equal 1, users_page['pageCount']
+    end
   end
 
   def test_search_users_no_match
-    users_page = search_users('not_a_search_match', search_fields: 'all')
+    as_admin do |apikey|
+      users_page = search_users('not_a_search_match', search_fields: 'all', apikey: apikey)
 
-    assert_equal [], users_page['collection']
-    assert_equal 0, users_page['totalCount']
-    assert_equal 0, users_page['pageCount']
+      assert_equal [], users_page['collection']
+      assert_equal 0, users_page['totalCount']
+      assert_equal 0, users_page['pageCount']
+    end
+  end
+
+  def test_search_users_rejects_repeated_search_parameter
+    get '/users?search[]=mailmarker@example.org&search[]=username_marker&search_fields=email'
+
+    assert_equal 400, last_response.status
   end
 
   def test_search_users_rejects_all_with_other_fields
-    get '/users', search: 'mailmarker', search_fields: 'all,email'
+    as_admin do |apikey|
+      get '/users', search: 'mailmarker', search_fields: 'all,email', apikey: apikey
 
-    assert_equal 400, last_response.status
+      assert_equal 400, last_response.status
+    end
+  end
+
+  # A non-admin can find a user by their full email address, e.g. to add them as
+  # an ontology administrator, but the address itself stays hidden.
+  def test_search_users_by_exact_email_for_non_admin
+    with_settings(enable_security: true) do
+      users_page = search_users('MailMarker@Example.org', search_fields: 'email', apikey: @@users.first.apikey)
+
+      assert_equal ['email_account'], users_page['collection'].map { |user| user['username'] }
+      refute_includes users_page['collection'].first, 'email'
+    end
+  end
+
+  # Regex syntax in the term is matched literally.
+  def test_search_users_by_partial_email_finds_nothing_for_non_admin
+    with_settings(enable_security: true) do
+      ['mailmarker', 'example.org', 'mailmarker@example.or', 'ailmarker@example.org',
+       '^mail', '.*@example.org', 'mailmarker@example\.org'].each do |term|
+        users_page = search_users(term, search_fields: 'email', apikey: @@users.first.apikey)
+
+        assert_empty users_page['collection'], "#{term} matched part of an email address"
+      end
+    end
+  end
+
+  # The account picker sends both fields: part of a username, or a full address.
+  def test_search_users_by_username_or_exact_email_for_non_admin
+    with_settings(enable_security: true) do
+      apikey = @@users.first.apikey
+      by_username = search_users('username_marker', search_fields: 'username,email', apikey: apikey)
+      by_email = search_users('mailmarker@example.org', search_fields: 'username,email', apikey: apikey)
+
+      assert_equal ['username_marker_account'], by_username['collection'].map { |user| user['username'] }
+      assert_equal ['email_account'], by_email['collection'].map { |user| user['username'] }
+    end
+  end
+
+  def test_search_users_by_partial_email_for_admin
+    as_admin do |apikey|
+      users_page = search_users('MAILMARKER', search_fields: 'email', apikey: apikey)
+
+      assert_equal ['email_account'], users_page['collection'].map { |user| user['username'] }
+    end
+  end
+
+  # The term is placed in a quoted string in the SPARQL query, so quotes and
+  # backslashes in it must neither break the query nor widen the match.
+  def test_search_users_term_with_quotes_and_backslashes
+    # Username and name search is still a regex for everyone, so only quotes here
+    as_admin do |apikey|
+      ['"', 'mail"marker'].each do |term|
+        users_page = search_users(term, search_fields: 'all', apikey: apikey)
+
+        assert_empty users_page['collection'], "admin search for #{term} matched users"
+      end
+    end
+
+    # A full-address search is literal, whatever the term contains
+    with_settings(enable_security: true) do
+      ['"', '\\', 'mailmarker@example.org\\', '") || true || REGEX("x', 'x" || true || "'].each do |term|
+        users_page = search_users(term, search_fields: 'email', apikey: @@users.first.apikey)
+
+        assert_empty users_page['collection'], "search for #{term} matched users"
+      end
+    end
+  end
+
+  def test_search_users_all_fields_forbidden_for_non_admin
+    with_settings(enable_security: true) do
+      get '/users', search: 'mailmarker', search_fields: 'all', apikey: @@users.first.apikey
+
+      assert_equal 403, last_response.status
+    end
+  end
+
+  def test_search_users_personal_fields_forbidden_for_anonymous
+    get '/users', search: 'mailmarker', search_fields: 'firstName,lastName'
+
+    assert_equal 403, last_response.status
+  end
+
+  # The default (`username`-only) search stays open to every caller.
+  def test_search_users_by_username_allowed_for_non_admin
+    with_settings(enable_security: true) do
+      users_page = search_users('username_marker', apikey: @@users.first.apikey)
+
+      assert_equal ['username_marker_account'],
+                   users_page['collection'].map { |user| user['username'] }
+    end
   end
 
   def test_single_user
@@ -156,8 +263,12 @@ class TestUsersController < TestCase
 
     get "/users/#{@@username}"
     assert last_response.ok?
-    assert MultiJson.load(last_response.body)["username"].eql?(@@username)
-    assert_equal "test_user@example.org", MultiJson.load(last_response.body)["email"]
+    created_user = MultiJson.load(last_response.body)
+    assert created_user["username"].eql?(@@username)
+    # `email` is only serialized for an administrator or the record's owner, and
+    # this read is anonymous. See ncbo/bioportal-project#337 and
+    # test_users_email_privacy_controller.rb.
+    refute_includes created_user, "email"
   end
 
   def test_reset_password
@@ -170,22 +281,28 @@ class TestUsersController < TestCase
     post "/users/create_reset_password_token", {username: username, email: "bademail@example.org"}
     user = User.find(username).include(User.attributes).first
     assert_nil user.resetToken
-    assert_equal 404, last_response.status
+    # Unknown email/username pair gets the same response as a known one
+    assert_equal 204, last_response.status
+    post "/users/create_reset_password_token", {username: 'badusername', email: "#{username}@example.org"}
+    assert_equal 204, last_response.status
     post "/users/reset_password", {username: 'badusername', email: "#{username}@example.org", token: 'badtoken'}
+    assert_equal 401, last_response.status
     post "/users/create_reset_password_token", {username: username, email: "#{username}@example.org"}
     assert_equal 204, last_response.status
     user = User.find(username).include(User.attributes).first
     refute_nil user.resetToken
     post "/users/reset_password", {username: username, email: "#{username}@example.org", token: 'badtoken'}
     assert_equal 401, last_response.status
+    bad_token_body = last_response.body
     post "/users/reset_password", {username: 'badusername', email: "#{username}@example.org", token: 'badtoken'}
-    assert_equal 404, last_response.status
+    assert_equal 401, last_response.status
+    assert_equal bad_token_body, last_response.body
     post "/users/reset_password", {username: username, token: user.resetToken}
-    assert_equal 404, last_response.status
+    assert_equal 401, last_response.status
     post "/users/reset_password", {email: "#{username}@example.org", token: user.resetToken}
-    assert_equal 404, last_response.status
+    assert_equal 401, last_response.status
     post "/users/reset_password", {username: username, email: "badexampe@example.org", token: user.resetToken}
-    assert_equal 404, last_response.status
+    assert_equal 401, last_response.status
     post "/users/reset_password", {username: username, email: "#{username}@example.org", token: user.resetToken}
     assert_equal 200, last_response.status
     assert_equal "#{username}@example.org", MultiJson.load(last_response.body)["email"]
@@ -312,13 +429,26 @@ class TestUsersController < TestCase
     LinkedData::Models::User.find(@@username).first&.delete
   end
 
-  def search_users(term, search_fields: nil)
+  def search_users(term, search_fields: nil, apikey: nil)
     query_params = { search: term, pagesize: 100 }
     query_params[:search_fields] = search_fields if search_fields
+    query_params[:apikey] = apikey if apikey
 
     get '/users', query_params
     assert last_response.ok?
     MultiJson.load(last_response.body)
+  end
+
+  ##
+  # Promote a throwaway user to administrator, yield its API Key, then demote it.
+  # The demotion has to happen with security back at its baseline (off), so the
+  # role change is not itself blocked by access control.
+  def as_admin
+    user = @@users.last
+    self.class.make_admin(user)
+    yield user.apikey
+  ensure
+    self.class.reset_to_not_admin(user)
   end
 
   def _create_admin_user(apikey: nil)
