@@ -1,6 +1,6 @@
 GIT
   remote: https://github.com/agroportal/ncbo_cron.git
-  revision: c7a2ebdbb4a78eb63b72f0a85053f1305835da8f
+  revision: c77a45b91ee871af029654a165af3d05a07e0a49
   branch: master
   specs:
     ncbo_cron (0.0.1)
