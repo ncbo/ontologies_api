@@ -22,7 +22,7 @@ jobs:
     outputs:
       backends: ${{ steps.cfg.outputs.backends }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - id: cfg
         name: Read backend matrix from .ontoportal-testkit.yml
@@ -40,7 +40,7 @@ jobs:
         backend: ${{ fromJson(needs.prepare.outputs.backends) }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Set up Ruby from .ruby-version
         uses: ruby/setup-ruby@v1
@@ -50,7 +50,7 @@ jobs:
 
       - name: Set up Java 17 (native mode)
         if: env.OPTK_CI_RUN_MODE == 'native'
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -65,6 +65,10 @@ jobs:
         env:
           CI: "true"
           TESTOPTS: "--verbose"
+          # Native mode runs the bare task, which must stay native even if the
+          # runner's environment exports OPTK_RUN_MODE (a self-hosted runner,
+          # say); the :container tasks ignore it.
+          OPTK_RUN_MODE: native
           BACKEND: ${{ matrix.backend }}
         run: |
           MODE="${OPTK_CI_RUN_MODE:-container}"
@@ -79,7 +83,7 @@ jobs:
           bundle exec rake "$TASK"
 
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v6
+        uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           flags: unittests,${{ matrix.backend }}
