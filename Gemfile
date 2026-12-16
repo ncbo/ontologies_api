@@ -80,7 +80,7 @@ group :test do
   gem 'minitest-hooks'
   gem 'minitest-reporters'
   gem 'minitest-stub_any_instance'
-  gem 'ontoportal_testkit', github: 'alexskr/ontoportal_testkit', branch: 'main'
+  gem 'ontoportal_testkit', github: 'ncbo/ontoportal_testkit', branch: 'main'
   gem 'rack-test'
   gem 'simplecov', require: false
   gem 'simplecov-cobertura' # for codecov.io
