@@ -8,7 +8,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/goo.git
-  revision: 5b49a42253f874f6f4aacbd8ee5d4ca25687bc8f
+  revision: 5461c2d588495cd3c78f34a7b507c266badf8478
   branch: development
   specs:
     goo (0.0.2)
