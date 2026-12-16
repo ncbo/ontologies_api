@@ -67,8 +67,11 @@ class TestUsersController < TestCase
 
     get "/users/#{@@username}"
     assert last_response.ok?
-    assert MultiJson.load(last_response.body)["username"].eql?(@@username) 
-    assert_equal "test_user@example.org", MultiJson.load(last_response.body)["email"]
+    created_user = MultiJson.load(last_response.body)
+    assert created_user["username"].eql?(@@username)
+    # `email` is only serialized for an administrator or the record's owner,
+    # and this read is anonymous.
+    refute_includes created_user, "email"
   end
 
   def test_reset_password
@@ -116,6 +119,27 @@ class TestUsersController < TestCase
     user.save
     post "/users/reset_password", {username: username, email: "#{username}@example.org", token: user.resetToken}
     assert_equal 401, last_response.status
+  end
+
+  def test_reset_password_returns_own_email
+    username = 'resetownemail'
+    %w[resetownemail resetcaller].each { |u| User.find(u).first&.delete }
+    User.new(username: username, email: "#{username}@example.org", password: 'resetme').save
+    requester = User.new(username: 'resetcaller', email: 'resetcaller@example.org', password: 'resetme').save
+
+    with_settings(enable_security: true) do
+      post "/users/create_reset_password_token", {username: username, email: "#{username}@example.org", apikey: requester.apikey}
+      assert_equal 204, last_response.status
+      token = User.find(username).include(User.attributes).first.resetToken
+
+      # The caller's API key belongs to someone else; the accepted token is what
+      # identifies the user, so the response must still carry their own email.
+      post "/users/reset_password", {username: username, email: "#{username}@example.org", token: token, apikey: requester.apikey}
+      assert_equal 200, last_response.status
+      assert_equal "#{username}@example.org", MultiJson.load(last_response.body)["email"]
+    end
+  ensure
+    %w[resetownemail resetcaller].each { |u| User.find(u).first&.delete }
   end
 
 
