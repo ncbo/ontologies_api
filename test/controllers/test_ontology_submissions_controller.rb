@@ -189,6 +189,111 @@ class TestOntologySubmissionsController < TestCase
     end
   end
 
+  # A non-admin who neither administers nor created the ontology must not be
+  # able to delete its submissions via either route. Site admins short-circuit
+  # writable?, so the acting user must not be one or the check is masked.
+  def test_delete_submissions_requires_write_access
+    _, _, onts = create_ontologies_and_submissions(ont_count: 1, submission_count: 2,
+      random_submission_count: false)
+    ont = onts.first
+    ont.bring(:acronym, :administeredBy)
+    acronym = ont.acronym
+    stranger = self.class.create_user("subdel_stranger_#{SecureRandom.hex(3)}")
+
+    begin
+      refute stranger.admin?, "acting user must not be a site admin"
+      refute_includes ont.administeredBy.map(&:id), stranger.id
+
+      single = bulk = nil
+      with_settings(enable_security: true) do
+        delete "/ontologies/#{acronym}/submissions/1?apikey=#{stranger.apikey}"
+        single = [last_response.status, last_response.body]
+
+        delete "/ontologies/#{acronym}/submissions?apikey=#{stranger.apikey}",
+               MultiJson.dump({ ontology_submission_ids: [2] }), "CONTENT_TYPE" => "application/json"
+        bulk = [last_response.status, last_response.body]
+      end
+
+      [1, 2].each do |sid|
+        get "/ontologies/#{acronym}/submissions/#{sid}"
+        assert(last_response.ok?, "Submission #{sid} was deleted by a non-owner (GET #{last_response.status})")
+      end
+      assert_equal(403, single[0], "Non-owner single delete not refused: #{single[1]}")
+      assert_equal(403, bulk[0], "Non-owner bulk delete not refused: #{bulk[1]}")
+
+      # Positive control: the ontology's administrator can still delete.
+      owner = ont.administeredBy.first
+      owner.bring(:apikey)
+      with_settings(enable_security: true) do
+        delete "/ontologies/#{acronym}/submissions/1?apikey=#{owner.apikey}"
+        assert_equal(204, last_response.status, get_errors(last_response))
+      end
+    ensure
+      stranger.delete
+    end
+  end
+
+  # PATCH has no route-level write check, so a refusal comes from the gem's
+  # save-time WriteAccessDeniedError. With raise_errors off (as in production)
+  # Sinatra answered that with its catch-all 500; the app's error block must
+  # turn it into a 403 in every environment.
+  def test_gem_write_denial_is_403_with_raise_errors_off
+    _, _, onts = create_ontologies_and_submissions(ont_count: 1, submission_count: 1,
+      random_submission_count: false)
+    acronym = onts.first.bring(:acronym).acronym
+    stranger = self.class.create_user("patch_stranger_#{SecureRandom.hex(3)}")
+
+    begin
+      refute stranger.admin?, "acting user must not be a site admin"
+      with_settings(enable_security: true) do
+        with_settings(Sinatra::Application, raise_errors: false) do
+          patch "/ontologies/#{acronym}/submissions/1?apikey=#{stranger.apikey}",
+                MultiJson.dump({ description: "changed by a non-owner" }), "CONTENT_TYPE" => "application/json"
+        end
+      end
+      assert_equal(403, last_response.status, last_response.body)
+      assert_includes MultiJson.load(last_response.body)["errors"], "Access denied for this resource"
+
+      get "/ontologies/#{acronym}/submissions/1"
+      refute_equal "changed by a non-owner", MultiJson.load(last_response.body)["description"]
+    ensure
+      stranger.delete
+    end
+  end
+
+  def test_patch_submission_rejects_invalid_date
+    _, _, onts = create_ontologies_and_submissions(ont_count: 1, submission_count: 1,
+      random_submission_count: false)
+    acronym = onts.first.bring(:acronym).acronym
+
+    with_settings(Sinatra::Application, raise_errors: false) do
+      patch "/ontologies/#{acronym}/submissions/1", MultiJson.dump({ released: "not a date" }),
+            "CONTENT_TYPE" => "application/json"
+    end
+    assert_equal(422, last_response.status, last_response.body)
+    # goo's validation-error shape: errors keyed by attribute, then validator.
+    errors = MultiJson.load(last_response.body)["errors"]
+    assert_match(/`released`.*must be `date_time`/, errors.first.dig("released", "date_time"))
+  end
+
+  def test_submissions_reject_out_of_range_pagination
+    _, created_ont_acronyms = create_ontologies_and_submissions(ont_count: 1, submission_count: 1,
+      random_submission_count: false)
+    acronym = created_ont_acronyms.first
+
+    with_settings(Sinatra::Application, raise_errors: false) do
+      ["pagesize=-1", "page=1&pagesize=-1", "page=0&pagesize=-1"].each do |query|
+        get "/ontologies/#{acronym}/submissions?#{query}"
+        assert_equal(400, last_response.status, "#{query}: #{last_response.body}")
+      end
+      # page < 1 is served as the first page (search always did this).
+      ["page=0&pagesize=1", "page=-3&pagesize=1", "page=1&pagesize=1"].each do |query|
+        get "/ontologies/#{acronym}/submissions?#{query}"
+        assert last_response.ok?, "#{query}: #{last_response.status} #{last_response.body}"
+      end
+    end
+  end
+
   def test_download_submission
     num_onts_created, created_ont_acronyms, onts = create_ontologies_and_submissions(ont_count: 1, submission_count: 1,
       process_submission: false)

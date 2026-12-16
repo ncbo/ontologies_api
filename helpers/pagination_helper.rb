@@ -17,6 +17,10 @@ module Sinatra
         rescue
           error 400, "Page number and page size must be integers. Page number is #{page} and page size is #{size}."
         end
+        # Search has always served page <= 1 as the first page; SPARQL-backed routes
+        # built a negative OFFSET from it and failed with a 500. Treat it as page 1.
+        page = 1 if page < 1
+        error 400, "Page size must not be negative. Page size in request is #{size}" if size < 0
         raise error 400, "Page size limit is #{MAX_PAGE_SIZE}. Page size in request is #{size}" if size > MAX_PAGE_SIZE
         return page, size
       end

@@ -95,6 +95,8 @@ class OntologySubmissionsController < ApplicationController
       error 422, "You must provide an existing `acronym` to delete" if ont.nil?
       submission = ont.submission(params[:ontology_submission_id])
       error 422, "You must provide an existing `submissionId` to delete" if submission.nil?
+      ont.bring(*Ontology.access_control_load_attrs)
+      check_write_access(ont)
       submission.delete
       halt 204
     end
@@ -103,6 +105,7 @@ class OntologySubmissionsController < ApplicationController
       ont = Ontology.find(params["acronym"]).include(:acronym, :administeredBy, :acl, :viewingRestriction, submissions: :submissionId).first
       error 422, "You must provide an existing ontology `acronym` to delete its submissions" if ont.nil?
       check_access(ont)
+      check_write_access(ont)
       raw = params["ontology_submission_ids"]
       list = case raw
              when Array
