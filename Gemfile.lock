@@ -1,6 +1,6 @@
 GIT
   remote: https://github.com/ncbo/goo.git
-  revision: 0956dfb55f7cf36097929a7db6676b1823ef9905
+  revision: 7f73f015937a4ee46a26ad78c6826af435975470
   branch: development
   specs:
     goo (0.0.2)
@@ -34,7 +34,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_cron.git
-  revision: 233244dfd99a1669359714a23bc6f9daf3c906e8
+  revision: f64532995992465b0f32b866c6d29f253afa2698
   branch: develop
   specs:
     ncbo_cron (0.0.1)
@@ -53,7 +53,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ncbo_ontology_recommender.git
-  revision: 00ba497f55411f70ac1bb2dc97a8bb2a2a683c78
+  revision: 3a32717218096c3b914817f0c2dbba53d7444fa6
   branch: develop
   specs:
     ncbo_ontology_recommender (0.0.1)
@@ -64,7 +64,7 @@ GIT
 
 GIT
   remote: https://github.com/ncbo/ontologies_linked_data.git
-  revision: fe17541954445836e6cf69f12196fbfe4e40daed
+  revision: 427c98a4f00200c7cb70642fe672e7b997bd6485
   branch: develop
   specs:
     ontologies_linked_data (0.0.1)
