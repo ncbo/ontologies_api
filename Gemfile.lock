@@ -16,29 +16,6 @@ GIT
       rufus-scheduler
 
 GIT
-  remote: https://github.com/agroportal/ontologies_linked_data.git
-  revision: f7eba79c76125be6f7867348764625c5afbb251d
-  branch: master
-  specs:
-    ontologies_linked_data (0.0.1)
-      activesupport
-      bcrypt
-      csv
-      goo
-      json
-      libxml-ruby
-      multi_json
-      oj
-      omni_logger
-      pony
-      rack
-      rack-test
-      rdf-rdfxml
-      roo
-      rsolr
-      rubyzip (~> 3.0)
-
-GIT
   remote: https://github.com/ontoportal/goo.git
   revision: 02a5a1b430ddaa1fe931a7fe3dc3e29a78f5ca0f
   branch: master
@@ -81,6 +58,29 @@ GIT
       ncbo_annotator
       ontologies_linked_data
       redis
+
+GIT
+  remote: https://github.com/ontoportal/ontologies_linked_data.git
+  revision: c22b527e607c7b75b4c9116afecea9c1ce63850b
+  ref: refs/pull/32/head
+  specs:
+    ontologies_linked_data (0.0.1)
+      activesupport
+      bcrypt
+      csv
+      goo
+      json
+      libxml-ruby
+      multi_json
+      oj
+      omni_logger
+      pony
+      rack
+      rack-test
+      rdf-rdfxml
+      roo
+      rsolr
+      rubyzip (~> 3.0)
 
 GIT
   remote: https://github.com/ontoportal/ontoportal_testkit.git

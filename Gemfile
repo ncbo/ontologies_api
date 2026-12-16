@@ -55,7 +55,7 @@ gem 'pandoc-ruby'
 gem 'ncbo_annotator', git: 'https://github.com/ontoportal/ncbo_annotator.git', branch: 'master'
 gem 'ncbo_cron', git: 'https://github.com/agroportal/ncbo_cron.git', branch: 'master'
 gem 'ncbo_ontology_recommender', git: 'https://github.com/ontoportal/ncbo_ontology_recommender.git', branch: 'master'
-gem 'ontologies_linked_data', github: 'agroportal/ontologies_linked_data', branch: 'master'
+gem 'ontologies_linked_data', github: 'ontoportal/ontologies_linked_data', ref: 'refs/pull/32/head' # TEMP: ontoportal/ontologies_linked_data#32; switch to ontoportal master once merged
 gem 'goo', github: 'ontoportal/goo', branch: 'master'
 
 group :development do
